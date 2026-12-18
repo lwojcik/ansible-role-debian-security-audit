@@ -43,7 +43,12 @@ The auditor downloads the profiles when it runs, so that machine also needs inte
 
 Cinc Auditor's SSH library can use curve25519 key exchange only with the optional `x25519` Ruby gem, which Cinc does not ship. Without it, servers that allow only modern key exchanges (curve25519, sntrup761, ML-KEM), as hardened servers often do, cannot be reached: the run stops with `could not settle on kex algorithm`. So `docker` mode builds its own image from the official one with that gem (`files/docker/Dockerfile`, a minute or two on the first run), and `install` mode adds the gem to the installed auditor. In `local` mode the role warns when the gem is missing; add it with `sudo /opt/cinc-auditor/embedded/bin/gem install x25519`, which needs a C compiler.
 
-In `docker` mode the container sees only the report directory, the role's working directory and the SSH key, each at the same path as on the host. It runs as your user. Without a key file, it uses your SSH agent (on macOS through Docker Desktop's agent socket).
+In `docker` mode the container sees only the report directory, the role's working directory, the SSH key and its `.pub` file, each at the same path as on the host. It runs as your user.
+
+The auditor cannot ask for an SSH key's passphrase. A key with a passphrase works only through your SSH agent, and the role checks this before it starts:
+
+- `local` and `install` use the agent directly. The role stops if the agent does not hold the key: add it with `ssh-add`. On macOS, `UseKeychain yes` and `AddKeysToAgent yes` in `~/.ssh/config` add it at the first `ssh` login.
+- `docker` can reach the agent on Linux, and on macOS only with Docker Desktop. With Rancher Desktop, Colima or OrbStack on macOS, use `install` or `local` for a key with a passphrase.
 
 The SSH login has to work without a prompt (a key, or the SSH agent), and the user needs sudo on the server.
 

@@ -69,10 +69,75 @@
         security_audit_command: "{{ [security_audit_binary] }}"
       when: security_audit_auditor != 'docker'
 
+    - name: Check whether the SSH key has a passphrase
+      ansible.builtin.command:
+        argv: [ssh-keygen, -y, -P, "", -f, "{{ security_audit_key | expanduser | realpath }}"]
+      register: security_audit_key_check
+      changed_when: false
+      failed_when: false
+      when: security_audit_key | length > 0
+
+    # The auditor cannot ask for a passphrase. A key that has one works only through the agent.
+    - name: Check whether the SSH agent holds the key
+      ansible.builtin.command:
+        argv:
+          - sh
+          - -c
+          - fingerprint=$(ssh-keygen -lf "$1" | awk '{print $2}') && [ -n "$fingerprint" ] && ssh-add -l | grep -qF "$fingerprint"
+          - sh
+          - "{{ security_audit_key | expanduser | realpath }}"
+      register: security_audit_agent_check
+      changed_when: false
+      failed_when: false
+      when:
+        - security_audit_auditor != 'docker'
+        - security_audit_key | length > 0
+        - security_audit_key_check.rc != 0
+
+    - name: Explain that the SSH key is not in the agent
+      ansible.builtin.fail:
+        msg: >-
+          The SSH key {{ security_audit_key }} has a passphrase, and the auditor cannot ask for it.
+          Add the key to your SSH agent first (ssh-add {{ security_audit_key }}), or log in to the
+          server once with ssh, if your SSH configuration adds keys to the agent.
+      when:
+        - security_audit_auditor != 'docker'
+        - security_audit_key | length > 0
+        - security_audit_key_check.rc != 0
+        - security_audit_agent_check.rc != 0
+
+    - name: Work out how the container reaches the SSH agent
+      ansible.builtin.set_fact:
+        # Docker Desktop on macOS passes the host's agent through a socket of its own. Other
+        # Docker setups on macOS (Rancher Desktop, Colima, OrbStack) cannot pass it through.
+        # On Linux the agent's socket can be mounted as it is.
+        security_audit_agent: >-
+          {{ '' if not lookup('ansible.builtin.env', 'SSH_AUTH_SOCK')
+          else lookup('ansible.builtin.env', 'SSH_AUTH_SOCK') if lookup('ansible.builtin.pipe', 'uname -s') != 'Darwin'
+          else '/run/host-services/ssh-auth.sock' if 'Docker Desktop' in security_audit_docker_check.stdout
+          else '' }}
+      when: security_audit_auditor == 'docker'
+
+    - name: Explain that the container cannot use the SSH key
+      ansible.builtin.fail:
+        msg: >-
+          The SSH key {{ security_audit_key }} has a passphrase, and the auditor container cannot
+          ask for it or reach your SSH agent ({{ 'SSH_AUTH_SOCK is not set'
+          if not lookup('ansible.builtin.env', 'SSH_AUTH_SOCK')
+          else 'only Docker Desktop passes the agent through on macOS' }}).
+          Set security_audit_auditor to install (or local, with Cinc Auditor installed), which
+          uses your SSH agent directly.
+      when:
+        - security_audit_auditor == 'docker'
+        - security_audit_key | length > 0
+        - security_audit_key_check.rc != 0
+        - security_audit_agent | length == 0
+
     - name: Work out the Docker command
       ansible.builtin.set_fact:
-        # The container sees the report and working directories, and the key, at the paths they
-        # have here. It runs as the current user, so the reports belong to them.
+        # The container sees the report and working directories, the key and its public half, at
+        # the paths they have here, and the SSH agent when it can. It runs as the current user,
+        # so the reports belong to them.
         security_audit_command: >-
           {{ ['docker', 'run', '--rm',
               '--user', lookup('ansible.builtin.pipe', 'id -u') ~ ':' ~ lookup('ansible.builtin.pipe', 'id -g'),
@@ -81,17 +146,14 @@
               '--volume', security_audit_workdir ~ ':' ~ security_audit_workdir]
           + (['--volume', security_audit_key_path ~ ':' ~ security_audit_key_path ~ ':ro']
              if security_audit_key else [])
+          + (['--volume', security_audit_key_path ~ '.pub:' ~ security_audit_key_path ~ '.pub:ro']
+             if security_audit_key and (security_audit_key_path ~ '.pub') is file else [])
           + (['--volume', security_audit_agent ~ ':' ~ security_audit_agent,
               '--env', 'SSH_AUTH_SOCK=' ~ security_audit_agent]
-             if not security_audit_key and security_audit_agent else [])
+             if security_audit_agent else [])
           + [security_audit_docker_image] }}
       vars:
         security_audit_key_path: "{{ security_audit_key | expanduser | realpath }}"
-        # Docker Desktop on macOS passes the host's SSH agent through a socket of its own.
-        security_audit_agent: >-
-          {{ '' if not lookup('ansible.builtin.env', 'SSH_AUTH_SOCK')
-          else '/run/host-services/ssh-auth.sock' if lookup('ansible.builtin.pipe', 'uname -s') == 'Darwin'
-          else lookup('ansible.builtin.env', 'SSH_AUTH_SOCK') }}
       when: security_audit_auditor == 'docker'
 
     # The connection, sudo password included, goes in a file only the current user can read,

@@ -11,7 +11,7 @@
   block:
     - name: Check that Docker is running
       ansible.builtin.command:
-        argv: [docker, info, --format, "{{ '{{' }}.ServerVersion{{ '}}' }}"]
+        argv: [docker, info, --format, "{{ '{{' }}.OperatingSystem{{ '}}' }}"]
       register: security_audit_docker_check
       changed_when: false
       failed_when: false
