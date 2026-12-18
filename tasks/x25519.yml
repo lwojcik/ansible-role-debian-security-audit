@@ -1,6 +1,8 @@
 ---
 # Adds the x25519 gem to an installed Cinc Auditor, for curve25519 key exchange. It is compiled,
 # so this machine needs a C compiler (Xcode Command Line Tools on macOS, build-essential on Debian).
+# Cinc's macOS build expects Homebrew's gmkdir for the install step, so MAKEDIRS is set to plain
+# mkdir, which works everywhere.
 - name: Get sudo ready on this machine
   ansible.builtin.include_tasks: controller_sudo.yml
 
@@ -8,7 +10,8 @@
   ansible.builtin.command:
     argv: >-
       {{ (['sudo', '-S', '-p', ''] if security_audit_controller_sudo_secret else ['sudo', '-n'])
-      + [security_audit_embedded_ruby | dirname ~ '/gem', 'install', '--no-document', 'x25519',
+      + ['env', "MAKE=make MAKEDIRS='mkdir -p'",
+         security_audit_embedded_ruby | dirname ~ '/gem', 'install', '--no-document', 'x25519',
          '-v', security_audit_x25519_version] }}
     stdin: "{{ security_audit_controller_sudo_secret if security_audit_controller_sudo_secret else omit }}"
   no_log: true  # the module arguments hold the password
