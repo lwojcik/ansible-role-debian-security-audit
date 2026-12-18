@@ -2,7 +2,7 @@
 
 This is the Ansible role `lwojcik.debian_security_audit`. It supports Debian 13 (trixie) targets and ansible-core 2.21 or newer. [README.md](README.md) describes how to use it.
 
-The role must never change the server. Every task is delegated to localhost with `become: false`, and the server is reached only by the auditor. Do not add tasks that run on the target, and do not install anything on it.
+The role must never change the server. Every task is delegated to localhost with `become: false`, and the server is reached only by the auditor. Do not add tasks that run on the target, and do not install anything on it. Only the `install` mode installs software, and only on the controller (`tasks/install.yml`).
 
 The checks come from the DevSec InSpec profiles pinned in `defaults/main.yml`. Fix a false positive with an input or a documented waiver, not with checks of our own.
 

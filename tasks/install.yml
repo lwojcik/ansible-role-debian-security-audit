@@ -1,0 +1,59 @@
+---
+# Installs Cinc Auditor on the controller with Cinc's install script, which needs sudo there.
+- name: Check whether sudo on this machine needs a password
+  ansible.builtin.command:
+    argv: [sudo, -n, "true"]
+  register: security_audit_controller_sudo_check
+  changed_when: false
+  failed_when: false
+  when: security_audit_controller_sudo_password | length == 0
+
+- name: Ask for the admin password of this machine
+  ansible.builtin.pause:
+    prompt: Installing Cinc Auditor {{ security_audit_cinc_version }} on this machine. Your password here, for sudo
+    echo: false
+  register: security_audit_controller_sudo_prompt
+  when:
+    - security_audit_controller_sudo_password | length == 0
+    - security_audit_controller_sudo_check.rc != 0
+
+- name: Create a directory for the install script
+  ansible.builtin.tempfile:
+    state: directory
+    prefix: cinc-install-
+  register: security_audit_install_dir
+  changed_when: false  # on the controller only
+
+- name: Download the install script
+  ansible.builtin.get_url:
+    url: https://omnitruck.cinc.sh/install.sh
+    dest: "{{ security_audit_install_dir.path }}/install.sh"
+    mode: "0700"
+  changed_when: false  # on the controller only
+
+- name: Install Cinc Auditor
+  ansible.builtin.command:
+    argv:
+      - bash
+      - "{{ security_audit_install_dir.path }}/install.sh"
+      - -P
+      - cinc-auditor
+      - -v
+      - "{{ security_audit_cinc_version }}"
+  become: true
+  vars:
+    ansible_become_password: >-
+      {{ security_audit_controller_sudo_password
+      or security_audit_controller_sudo_prompt.user_input | default('') }}
+  changed_when: true
+
+- name: Remove the install script
+  ansible.builtin.file:
+    path: "{{ security_audit_install_dir.path }}"
+    state: absent
+  changed_when: false  # on the controller only
+
+- name: Check that the auditor is now installed
+  ansible.builtin.command:
+    argv: [sh, -c, 'command -v "$1"', sh, "{{ security_audit_binary }}"]
+  changed_when: false

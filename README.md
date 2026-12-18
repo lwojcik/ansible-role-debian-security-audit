@@ -25,15 +25,23 @@ Each control and its rationale are in the profile repositories. The HTML report 
 
 ## Requirements
 
-Cinc Auditor installed on the machine that runs the playbook:
+Cinc Auditor on the machine that runs the playbook. `security_audit_auditor` says how the role gets it:
+
+| Mode | What it does | Needs |
+|---|---|---|
+| `docker` (default) | Runs the auditor from its Docker image, `cincproject/auditor`. Nothing is installed | Docker running |
+| `local` | Uses the auditor already installed, `security_audit_binary` | Cinc Auditor installed |
+| `install` | Like `local`, but first installs the auditor with Cinc's install script when it is missing | sudo on that machine; the role asks for the password |
+
+`docker` and `install` use the version in `security_audit_cinc_version`. To install it yourself for `local`:
 
 ```sh
 curl -L https://omnitruck.cinc.sh/install.sh | sudo bash -s -- -P cinc-auditor
 ```
 
-This works on macOS and Linux. On macOS, the `.dmg` from <https://downloads.cinc.sh/files/stable/cinc-auditor/> works too.
+The auditor downloads the profiles when it runs, so that machine also needs internet access. `inspec` also works in `local` mode: set `security_audit_binary: inspec` and add the licence flag to `security_audit_extra_args`.
 
-The auditor downloads the profiles when it runs, so that machine also needs internet access. `inspec` also works: set `security_audit_binary: inspec` and add the licence flag to `security_audit_extra_args`.
+In `docker` mode the container sees only the report directory, the role's working directory and the SSH key, each at the same path as on the host. It runs as your user. Without a key file, it uses your SSH agent (on macOS through Docker Desktop's agent socket).
 
 The SSH login has to work without a prompt (a key, or the SSH agent), and the user needs sudo on the server.
 
@@ -73,7 +81,11 @@ Full reports go to `reports/<host>-<time>.html` and `.json` next to the playbook
 | `security_audit_ssh_baseline` | ssh-baseline 2.8.1 | ssh-baseline release to run, against `sshd -T` |
 | `security_audit_ssh_client_checks` | `false` | Also check the SSH client configuration (controls ssh-01 to ssh-22) |
 | `security_audit_extra_profiles` | `[]` | More profiles: URLs, paths, or anything `cinc-auditor exec` accepts |
-| `security_audit_binary` | `cinc-auditor` | Auditor command or path |
+| `security_audit_auditor` | `docker` | How to run the auditor: `docker`, `local` or `install` (see Requirements) |
+| `security_audit_cinc_version` | `7.3.4` | Cinc Auditor version for `docker` and `install` |
+| `security_audit_docker_image` | `cincproject/auditor:<version>` | Image for `docker` |
+| `security_audit_binary` | `cinc-auditor` | Auditor command or path for `local` and `install` |
+| `security_audit_controller_sudo_password` | empty | sudo password on the machine that runs the playbook, for `install`. When empty and sudo needs one, the role asks |
 | `security_audit_extra_args` | `[]` | Extra arguments for `exec`, such as `--input-file inputs.yml` |
 | `security_audit_sudo` | `true` | Run the checks with sudo. Without it, root-only files cannot be read and their checks fail |
 | `security_audit_sudo_password` | `ansible_become_password`, or empty | Sudo password, when sudo needs one |

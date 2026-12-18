@@ -12,8 +12,23 @@ security_audit_ssh_client_checks: false
 # More InSpec profiles to run: URLs, paths, or anything `cinc-auditor exec` accepts.
 security_audit_extra_profiles: []
 
-# The auditor command on the controller: cinc-auditor, or inspec.
+# How to run Cinc Auditor on the controller:
+#   docker   run it from its Docker image; installs nothing, needs Docker
+#   local    use the one installed on the controller (security_audit_binary)
+#   install  like local, but install it first with Cinc's install script when it is missing;
+#            needs sudo on the controller
+security_audit_auditor: docker
+
+# Cinc Auditor version for the docker and install modes.
+security_audit_cinc_version: "7.3.4"
+security_audit_docker_image: "cincproject/auditor:{{ security_audit_cinc_version }}"
+
+# The auditor command in the local and install modes: cinc-auditor, inspec, or a path.
 security_audit_binary: cinc-auditor
+
+# Sudo password on the controller, for the install mode. When empty and sudo needs one, the
+# role asks for it.
+security_audit_controller_sudo_password: ""
 
 # Extra arguments for `exec`, such as --input-file or --chef-license=accept-no-persist for inspec.
 security_audit_extra_args: []

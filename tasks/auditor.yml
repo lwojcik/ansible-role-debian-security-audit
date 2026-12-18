@@ -1,0 +1,54 @@
+---
+# Gets the auditor ready on the controller, once per play. Nothing here touches the servers.
+- name: Check the auditor setting
+  ansible.builtin.assert:
+    that: security_audit_auditor in ['docker', 'local', 'install']
+    fail_msg: security_audit_auditor must be docker, local or install, not {{ security_audit_auditor }}.
+    quiet: true
+
+- name: Use the Docker image
+  when: security_audit_auditor == 'docker'
+  block:
+    - name: Check that Docker is running
+      ansible.builtin.command:
+        argv: [docker, info, --format, "{{ '{{' }}.ServerVersion{{ '}}' }}"]
+      register: security_audit_docker_check
+      changed_when: false
+      failed_when: false
+
+    - name: Explain that Docker is needed
+      ansible.builtin.fail:
+        msg: >-
+          security_audit_auditor is docker, but Docker is not installed or not running on this
+          machine. Start Docker, or set security_audit_auditor to local (Cinc Auditor already
+          installed) or install (the role installs it, which needs this machine's admin password).
+      when: security_audit_docker_check.rc != 0
+
+    - name: Download the auditor image
+      ansible.builtin.command:
+        argv: [docker, pull, --quiet, "{{ security_audit_docker_image }}"]
+      register: security_audit_docker_pull
+      changed_when: false  # on the controller only
+
+- name: Use an auditor installed on this machine
+  when: security_audit_auditor in ['local', 'install']
+  block:
+    - name: Check that the auditor is installed
+      ansible.builtin.command:
+        argv: [sh, -c, 'command -v "$1"', sh, "{{ security_audit_binary }}"]
+      register: security_audit_binary_check
+      changed_when: false
+      failed_when: false
+
+    - name: Explain how to get the auditor
+      ansible.builtin.fail:
+        msg: >-
+          {{ security_audit_binary }} was not found on this machine. Set security_audit_auditor
+          to docker to run it from its Docker image, or to install to let the role install it.
+          To install it yourself: curl -L https://omnitruck.cinc.sh/install.sh | sudo bash -s --
+          -P cinc-auditor -v {{ security_audit_cinc_version }}
+      when: security_audit_binary_check.rc != 0 and security_audit_auditor == 'local'
+
+    - name: Install the auditor
+      ansible.builtin.include_tasks: install.yml
+      when: security_audit_binary_check.rc != 0 and security_audit_auditor == 'install'

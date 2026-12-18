@@ -6,21 +6,9 @@
   become: false
   check_mode: false
   block:
-    - name: Check that the auditor is installed
-      ansible.builtin.command:
-        argv: [sh, -c, 'command -v "$1"', sh, "{{ security_audit_binary }}"]
-      register: security_audit_binary_check
-      changed_when: false
-      failed_when: false
-
-    - name: Explain how to install the auditor
-      ansible.builtin.fail:
-        msg: >-
-          {{ security_audit_binary }} was not found on this machine. Install Cinc Auditor from
-          https://cinc.sh/start/auditor/ (macOS: the .dmg from https://downloads.cinc.sh/files/stable/cinc-auditor/;
-          Linux: curl -L https://omnitruck.cinc.sh/install.sh | sudo bash -s -- -P cinc-auditor),
-          or set security_audit_binary to the auditor's path.
-      when: security_audit_binary_check.rc != 0
+    - name: Get the auditor ready
+      ansible.builtin.import_tasks: auditor.yml
+      run_once: true
 
     - name: Create the report directory
       ansible.builtin.file:
@@ -68,26 +56,58 @@
         mode: "0600"
       changed_when: false  # on the controller only
 
-    - name: Work out the target and the report names
+    - name: Work out the target, the auditor command and the report names
       ansible.builtin.set_fact:
         security_audit_target: >-
           ssh://{{ ansible_user | default(lookup('ansible.builtin.env', 'USER')) }}@{{
           ansible_host | default(inventory_hostname) }}:{{ ansible_port | default(22) }}
         security_audit_key: "{{ ansible_ssh_private_key_file | default(ansible_private_key_file) | default('') }}"
         security_audit_report: >-
-          {{ security_audit_report_dir }}/{{ inventory_hostname }}-{{ now(utc=true, fmt='%Y%m%dT%H%M%SZ') }}
+          {{ security_audit_report_dir | expanduser | realpath }}/{{ inventory_hostname
+          }}-{{ now(utc=true, fmt='%Y%m%dT%H%M%SZ') }}
+        security_audit_workdir: "{{ security_audit_tmp.path | realpath }}"
+
+    - name: Work out the auditor command
+      ansible.builtin.set_fact:
+        security_audit_command: "{{ [security_audit_binary] }}"
+      when: security_audit_auditor != 'docker'
+
+    - name: Work out the Docker command
+      ansible.builtin.set_fact:
+        # The container sees the report and working directories, and the key, at the paths they
+        # have here. It runs as the current user, so the reports belong to them.
+        security_audit_command: >-
+          {{ ['docker', 'run', '--rm',
+              '--user', lookup('ansible.builtin.pipe', 'id -u') ~ ':' ~ lookup('ansible.builtin.pipe', 'id -g'),
+              '--env', 'HOME=/tmp', '--env', 'LANG=C.UTF-8', '--env', 'LC_ALL=C.UTF-8',
+              '--volume', security_audit_report | dirname ~ ':' ~ security_audit_report | dirname,
+              '--volume', security_audit_workdir ~ ':' ~ security_audit_workdir]
+          + (['--volume', security_audit_key_path ~ ':' ~ security_audit_key_path ~ ':ro']
+             if security_audit_key else [])
+          + (['--volume', security_audit_agent ~ ':' ~ security_audit_agent,
+              '--env', 'SSH_AUTH_SOCK=' ~ security_audit_agent]
+             if not security_audit_key and security_audit_agent else [])
+          + [security_audit_docker_image] }}
+      vars:
+        security_audit_key_path: "{{ security_audit_key | expanduser | realpath }}"
+        # Docker Desktop on macOS passes the host's SSH agent through a socket of its own.
+        security_audit_agent: >-
+          {{ '' if not lookup('ansible.builtin.env', 'SSH_AUTH_SOCK')
+          else '/run/host-services/ssh-auth.sock' if lookup('ansible.builtin.pipe', 'uname -s') == 'Darwin'
+          else lookup('ansible.builtin.env', 'SSH_AUTH_SOCK') }}
+      when: security_audit_auditor == 'docker'
 
     - name: Run the audit
       ansible.builtin.command:
         argv: >-
-          {{ [security_audit_binary, 'exec', security_audit_linux_baseline, security_audit_tmp.path ~ '/ssh-effective']
+          {{ security_audit_command + ['exec', security_audit_linux_baseline, security_audit_workdir ~ '/ssh-effective']
           + security_audit_extra_profiles
           + ['--target', security_audit_target]
-          + (['--key-files', security_audit_key | expanduser] if security_audit_key else [])
+          + (['--key-files', security_audit_key | expanduser | realpath] if security_audit_key else [])
           + (['--sudo'] if security_audit_sudo | bool else [])
           + (['--sudo-password', security_audit_sudo_password]
              if security_audit_sudo | bool and security_audit_sudo_password | length > 0 else [])
-          + ['--waiver-file', security_audit_tmp.path ~ '/waivers.yml',
+          + ['--waiver-file', security_audit_workdir ~ '/waivers.yml',
              '--no-color', '--reporter', 'cli',
              'json:' ~ security_audit_report ~ '.json',
              'html2:' ~ security_audit_report ~ '.html']
