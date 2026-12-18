@@ -41,7 +41,11 @@ security_audit_binary: cinc-auditor
 # role asks for it.
 security_audit_controller_sudo_password: ""
 
-# Extra arguments for `exec`, such as --input-file or --chef-license=accept-no-persist for inspec.
+# Settings for the DevSec profiles (InSpec inputs), such as sshd_valid_ciphers or blacklist
+# (SUID/SGID files that must not exist). sshd_custom_port is set from ansible_port unless given here.
+security_audit_inputs: {}
+
+# Extra arguments for `exec`, such as --chef-license=accept-no-persist for inspec.
 security_audit_extra_args: []
 
 # Run the checks with sudo on the server. Without it, root-only files cannot be read and their

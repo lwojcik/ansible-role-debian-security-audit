@@ -97,7 +97,8 @@ Full reports go to `reports/<host>-<time>.html` and `.json` next to the playbook
 | `security_audit_x25519_version` | `1.0.11` | x25519 gem version that `install` adds |
 | `security_audit_binary` | `cinc-auditor` | Auditor command or path for `local` and `install` |
 | `security_audit_controller_sudo_password` | empty | sudo password on the machine that runs the playbook, for `install`. When empty and sudo needs one, the role asks |
-| `security_audit_extra_args` | `[]` | Extra arguments for `exec`, such as `--input-file inputs.yml` |
+| `security_audit_inputs` | `{}` | Settings for the DevSec profiles (InSpec inputs). `sshd_custom_port` comes from `ansible_port` |
+| `security_audit_extra_args` | `[]` | Extra arguments for `exec` |
 | `security_audit_sudo` | `true` | Run the checks with sudo. Without it, root-only files cannot be read and their checks fail |
 | `security_audit_sudo_password` | `ansible_become_password`, or empty | Sudo password, when sudo needs one |
 | `security_audit_waivers` | `{}` | Accepted findings, see below |
@@ -122,7 +123,14 @@ A waived control does not run and is not reported. After its `expiration_date`, 
 
 Waivers work for the SSH controls too.
 
-Profile settings, such as the allowed SSH ciphers (`sshd_valid_ciphers`, `sshd_valid_kexs`, `sshd_valid_macs`) or which SUID binaries are expected, are InSpec inputs. Set them in a file and pass `--input-file` in `security_audit_extra_args`.
+Profile settings, such as the allowed SSH ciphers (`sshd_valid_ciphers`, `sshd_valid_kexs`, `sshd_valid_macs`) or the files that must not have SUID or SGID set (`blacklist`), are InSpec inputs. Set them in `security_audit_inputs`:
+
+```yaml
+security_audit_inputs:
+  sshd_valid_kexs: mlkem768x25519-sha256,sntrup761x25519-sha512,curve25519-sha256
+```
+
+The role sets `sshd_custom_port` from `ansible_port`, so a server on another port than 22 passes the port check.
 
 ## Licence
 

@@ -157,7 +157,9 @@
       when: security_audit_auditor == 'docker'
 
     # The connection, sudo password included, goes in a file only the current user can read,
-    # so that it appears neither on the command line nor in Ansible's output.
+    # so that it appears neither on the command line nor in Ansible's output. With a password,
+    # Train runs `sudo -S`, which prints its prompt with every command; `-p ""` keeps it out of
+    # the output that checks read, such as ssh-baseline's `ssh -V`.
     - name: Write the connection settings
       ansible.builtin.copy:
         content: "{{ {'version': '1.1', 'credentials': {'ssh': {'audit': security_audit_credentials}}} | to_nice_json }}"
@@ -170,10 +172,22 @@
               'user': ansible_user | default(lookup('ansible.builtin.env', 'USER')),
               'sudo': security_audit_sudo | bool}
           | combine({'key_files': [security_audit_key | expanduser | realpath]} if security_audit_key else {})
-          | combine({'sudo_password': security_audit_sudo_password}
+          | combine({'sudo_password': security_audit_sudo_password,
+                     'sudo_options': '-p ""'}
                     if security_audit_sudo | bool and security_audit_sudo_password | length > 0 else {}) }}
       changed_when: false  # on the controller only
       no_log: true
+
+    # ssh-baseline expects sshd on port 22 unless sshd_custom_port says otherwise. It compares
+    # the input with the port as text, so it goes in a file, where it can be a string.
+    - name: Write the inputs
+      ansible.builtin.copy:
+        content: >-
+          {{ {'sshd_custom_port': (ansible_port | default(22)) | string}
+          | combine(security_audit_inputs) | to_nice_yaml }}
+        dest: "{{ security_audit_workdir }}/inputs.yml"
+        mode: "0600"
+      changed_when: false  # on the controller only
 
     - name: Run the audit
       ansible.builtin.command:
@@ -181,6 +195,7 @@
           {{ security_audit_command + ['exec', security_audit_linux_baseline, security_audit_workdir ~ '/ssh-effective']
           + security_audit_extra_profiles
           + ['--config', security_audit_workdir ~ '/config.json', '--target', 'ssh://audit']
+          + ['--input-file', security_audit_workdir ~ '/inputs.yml']
           + ['--waiver-file', security_audit_workdir ~ '/waivers.yml',
              '--no-color', '--reporter', 'cli',
              'json:' ~ security_audit_report ~ '.json',
