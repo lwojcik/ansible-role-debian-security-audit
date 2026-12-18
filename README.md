@@ -1,5 +1,7 @@
 # lwojcik.debian_security_audit
 
+[![Build status](https://ci.appveyor.com/api/projects/status/v849urfrilbkagte/branch/main?svg=true)](https://ci.appveyor.com/project/lwojcik/ansible-role-debian-security-audit/branch/main)
+
 Checks a Debian server against common hardening practices and tells you what is missing or misconfigured. **It never changes the server.**
 
 ```text
@@ -12,7 +14,7 @@ SSH server (2)
 Waived (1): sysctl-01. Reasons are in the report.
 ```
 
-Supported: Debian 13 (trixie) servers, ansible-core 2.21 or newer.
+Supported and tested: Debian 13 (trixie) servers, ansible-core 2.21 or newer.
 
 ## What it does
 
@@ -41,11 +43,15 @@ You need:
 - sudo on the server
 - Docker running on your machine, or see [Without Docker](#without-docker)
 
-**1. Install the role**
+**1. Install the role.** In `requirements.yml`:
 
-```sh
-ansible-galaxy role install git+https://github.com/lwojcik/ansible-role-debian-security-audit.git,main,lwojcik.debian_security_audit
+```yaml
+roles:
+  - name: lwojcik.debian_security_audit
+    version: v0.1.0
 ```
+
+Then `ansible-galaxy install -r requirements.yml`.
 
 **2. Write a playbook** (or use [playbooks/audit.yml](playbooks/audit.yml), which also accepts `ansible_become_password` from the inventory)
 

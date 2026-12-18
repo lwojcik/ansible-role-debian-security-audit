@@ -1,0 +1,33 @@
+---
+name: Release
+
+"on":
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Only show the next version and its changelog entry
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  statuses: read
+
+concurrency:
+  group: release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_TOKEN }}
+
+      - name: Release to Ansible Galaxy
+        uses: lwojcik/github-action-ansible-galaxy-release@v1
+        with:
+          galaxy-api-key: ${{ secrets.GALAXY_API_KEY }}
+          dry-run: ${{ inputs.dry-run }}
+          required-statuses: continuous-integration/appveyor/branch
