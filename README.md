@@ -1,6 +1,6 @@
 # lwojcik.debian_security_audit
 
-[![Build status](https://ci.appveyor.com/api/projects/status/github/lwojcik/ansible-role-debian-security-audit?branch=main&svg=true)](https://ci.appveyor.com/project/lwojcik/ansible-role-debian-security-audit/branch/main)
+[![Build status](https://ci.appveyor.com/api/projects/status/v849urfrilbkagte/branch/main?svg=true)](https://ci.appveyor.com/project/lwojcik/ansible-role-debian-security-audit/branch/main)
 
 Checks a Debian server against common hardening practices and tells you what is missing or misconfigured. **It never changes the server.**
 
