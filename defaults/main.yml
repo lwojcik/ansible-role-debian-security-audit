@@ -1,0 +1,38 @@
+---
+# DevSec linux-baseline, fetched by the auditor on the controller. Pin it to a release.
+security_audit_linux_baseline: https://github.com/dev-sec/linux-baseline/archive/refs/tags/2.11.0.tar.gz
+
+# DevSec ssh-baseline. The role runs it against the settings sshd actually uses (`sshd -T`),
+# drop-ins in sshd_config.d/ and defaults included, rather than the sshd_config file alone.
+security_audit_ssh_baseline: https://github.com/dev-sec/ssh-baseline/archive/refs/tags/2.8.1.tar.gz
+
+# Also check the SSH client configuration (/etc/ssh/ssh_config), controls ssh-01 to ssh-22.
+security_audit_ssh_client_checks: false
+
+# More InSpec profiles to run: URLs, paths, or anything `cinc-auditor exec` accepts.
+security_audit_extra_profiles: []
+
+# The auditor command on the controller: cinc-auditor, or inspec.
+security_audit_binary: cinc-auditor
+
+# Extra arguments for `exec`, such as --input-file or --chef-license=accept-no-persist for inspec.
+security_audit_extra_args: []
+
+# Run the checks with sudo on the server. Without it, root-only files cannot be read and their
+# checks fail. The sudo password is ansible_become_password when set.
+security_audit_sudo: true
+
+# Accepted findings, by control id. Waived controls are not run and are not reported.
+#   sysctl-33:
+#     justification: Kernel module loading is needed by Docker
+#     expiration_date: 2027-06-30   # optional; after it, the control runs again
+security_audit_waivers: {}
+
+# Where the JSON and HTML reports go, on the controller.
+security_audit_report_dir: "{{ playbook_dir }}/reports"
+
+# Fail the play when there are findings. When false, they are shown as a warning.
+security_audit_fail_on_findings: true
+
+# Report only failed controls with at least this impact (0.0 to 1.0).
+security_audit_min_impact: 0.0

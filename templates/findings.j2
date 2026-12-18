@@ -1,0 +1,17 @@
+{#- Failed controls with at least the minimum impact, as a JSON list. -#}
+{%- set findings = [] -%}
+{%- for profile in security_audit_result.profiles -%}
+{%-   for control in profile.controls -%}
+{%-     set failed = control.results | selectattr('status', 'equalto', 'failed') | list -%}
+{%-     if failed and (control.impact | float) >= (security_audit_min_impact | float) -%}
+{%-       set _ = findings.append({
+            'id': control.id,
+            'title': control.title | default(control.id, true),
+            'impact': control.impact | float,
+            'profile': profile.name,
+            'failures': failed | map(attribute='code_desc') | list,
+          }) -%}
+{%-     endif -%}
+{%-   endfor -%}
+{%- endfor -%}
+{{ findings | sort(attribute='impact', reverse=true) | to_json }}

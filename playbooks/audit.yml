@@ -1,0 +1,7 @@
+---
+# Read-only security audit. Example: ansible-playbook -i <inventory> playbooks/audit.yml
+- name: Audit server security
+  hosts: all
+  gather_facts: false
+  roles:
+    - role: lwojcik.debian_security_audit

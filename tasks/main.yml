@@ -1,0 +1,134 @@
+---
+# Every task runs on the controller. The server is only reached by the auditor, over SSH,
+# with commands that read its state.
+- name: Audit the server from the controller
+  delegate_to: localhost
+  become: false
+  check_mode: false
+  block:
+    - name: Check that the auditor is installed
+      ansible.builtin.command:
+        argv: [sh, -c, 'command -v "$1"', sh, "{{ security_audit_binary }}"]
+      register: security_audit_binary_check
+      changed_when: false
+      failed_when: false
+
+    - name: Explain how to install the auditor
+      ansible.builtin.fail:
+        msg: >-
+          {{ security_audit_binary }} was not found on this machine. Install Cinc Auditor from
+          https://cinc.sh/start/auditor/ (macOS: the .dmg from https://downloads.cinc.sh/files/stable/cinc-auditor/;
+          Linux: curl -L https://omnitruck.cinc.sh/install.sh | sudo bash -s -- -P cinc-auditor),
+          or set security_audit_binary to the auditor's path.
+      when: security_audit_binary_check.rc != 0
+
+    - name: Create the report directory
+      ansible.builtin.file:
+        path: "{{ security_audit_report_dir }}"
+        state: directory
+        mode: "0700"
+      changed_when: false  # on the controller only
+
+    - name: Create a working directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: security-audit-
+      register: security_audit_tmp
+      changed_when: false  # on the controller only
+
+    - name: Create the SSH profile directories
+      ansible.builtin.file:
+        path: "{{ security_audit_tmp.path }}/ssh-effective/{{ item }}"
+        state: directory
+        mode: "0700"
+      loop: [controls, libraries]
+      changed_when: false  # on the controller only
+
+    - name: Write the SSH profile
+      ansible.builtin.template:
+        src: "ssh-effective/{{ item.src }}"
+        dest: "{{ security_audit_tmp.path }}/ssh-effective/{{ item.dest }}"
+        mode: "0600"
+      loop:
+        - {src: inspec.yml.j2, dest: inspec.yml}
+        - {src: ssh.rb.j2, dest: controls/ssh.rb}
+      changed_when: false  # on the controller only
+
+    - name: Copy the effective sshd configuration resource
+      ansible.builtin.copy:
+        src: ssh-effective/libraries/sshd_effective_config.rb
+        dest: "{{ security_audit_tmp.path }}/ssh-effective/libraries/"
+        mode: "0600"
+      changed_when: false  # on the controller only
+
+    - name: Write the waiver file
+      ansible.builtin.template:
+        src: waivers.yml.j2
+        dest: "{{ security_audit_tmp.path }}/waivers.yml"
+        mode: "0600"
+      changed_when: false  # on the controller only
+
+    - name: Work out the target and the report names
+      ansible.builtin.set_fact:
+        security_audit_target: >-
+          ssh://{{ ansible_user | default(lookup('ansible.builtin.env', 'USER')) }}@{{
+          ansible_host | default(inventory_hostname) }}:{{ ansible_port | default(22) }}
+        security_audit_key: "{{ ansible_ssh_private_key_file | default(ansible_private_key_file) | default('') }}"
+        security_audit_report: >-
+          {{ security_audit_report_dir }}/{{ inventory_hostname }}-{{ now(utc=true, fmt='%Y%m%dT%H%M%SZ') }}
+
+    - name: Run the audit
+      ansible.builtin.command:
+        argv: >-
+          {{ [security_audit_binary, 'exec', security_audit_linux_baseline, security_audit_tmp.path ~ '/ssh-effective']
+          + security_audit_extra_profiles
+          + ['--target', security_audit_target]
+          + (['--key-files', security_audit_key | expanduser] if security_audit_key else [])
+          + (['--sudo'] if security_audit_sudo | bool else [])
+          + (['--sudo-password', ansible_become_password]
+             if security_audit_sudo | bool and ansible_become_password is defined else [])
+          + ['--waiver-file', security_audit_tmp.path ~ '/waivers.yml',
+             '--no-color', '--reporter', 'cli',
+             'json:' ~ security_audit_report ~ '.json',
+             'html2:' ~ security_audit_report ~ '.html']
+          + security_audit_extra_args }}
+      environment:
+        # SSH forwards the locale to the server. C.UTF-8 exists on every Debian system, so
+        # checks do not fail on warnings about a locale the server lacks.
+        LANG: C.UTF-8
+        LC_ALL: C.UTF-8
+      register: security_audit_run
+      changed_when: false
+      # 0: all passed, 100: some failed, 101: some skipped. Anything else is an error.
+      failed_when: security_audit_run.rc not in [0, 100, 101]
+      no_log: "{{ ansible_become_password is defined }}"
+
+  always:
+    - name: Remove the working directory
+      ansible.builtin.file:
+        path: "{{ security_audit_tmp.path }}"
+        state: absent
+      changed_when: false  # on the controller only
+      when: security_audit_tmp.path is defined
+
+- name: Read the findings
+  ansible.builtin.set_fact:
+    security_audit_findings: "{{ lookup('ansible.builtin.template', 'findings.j2') | from_json }}"
+  vars:
+    security_audit_result: "{{ lookup('ansible.builtin.file', security_audit_report ~ '.json') | from_json }}"
+
+- name: Show the summary
+  ansible.builtin.debug:
+    msg:
+      - "{{ security_audit_findings | length }} finding(s) on {{ inventory_hostname }}."
+      - "Reports: {{ security_audit_report }}.html and .json"
+
+- name: Report the findings
+  ansible.builtin.fail:
+    msg: "{{ security_audit_findings_lines }}"
+  when: security_audit_findings | length > 0 and security_audit_fail_on_findings | bool
+
+- name: Warn about the findings
+  ansible.builtin.debug:
+    msg: "{{ security_audit_findings_lines }}"
+  when: security_audit_findings | length > 0 and not security_audit_fail_on_findings | bool
