@@ -1,21 +1,7 @@
 ---
 # Installs Cinc Auditor on the controller with Cinc's install script, which needs sudo there.
-- name: Check whether sudo on this machine needs a password
-  ansible.builtin.command:
-    argv: [sudo, -n, "true"]
-  register: security_audit_controller_sudo_check
-  changed_when: false
-  failed_when: false
-  when: security_audit_controller_sudo_password | length == 0
-
-- name: Ask for the admin password of this machine
-  ansible.builtin.pause:
-    prompt: Installing Cinc Auditor {{ security_audit_cinc_version }} on this machine. Your password here, for sudo
-    echo: false
-  register: security_audit_controller_sudo_prompt
-  when:
-    - security_audit_controller_sudo_password | length == 0
-    - security_audit_controller_sudo_check.rc != 0
+- name: Get sudo ready on this machine
+  ansible.builtin.include_tasks: controller_sudo.yml
 
 - name: Create a directory for the install script
   ansible.builtin.tempfile:

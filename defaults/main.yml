@@ -21,7 +21,18 @@ security_audit_auditor: docker
 
 # Cinc Auditor version for the docker and install modes.
 security_audit_cinc_version: "7.3.4"
-security_audit_docker_image: "cincproject/auditor:{{ security_audit_cinc_version }}"
+
+# The docker mode builds its own image from the official one, adding curve25519 key exchange,
+# without which servers that allow only modern key exchanges cannot be reached. Set
+# security_audit_docker_build to false to download security_audit_docker_image as it is instead.
+security_audit_docker_build: true
+security_audit_docker_base_image: "cincproject/auditor:{{ security_audit_cinc_version }}"
+security_audit_docker_image: "cinc-auditor-x25519:{{ security_audit_cinc_version }}"
+
+# Ruby of the installed Cinc Auditor, for the local and install modes, and the x25519 gem
+# version the install mode adds to it.
+security_audit_embedded_ruby: /opt/cinc-auditor/embedded/bin/ruby
+security_audit_x25519_version: "1.0.11"
 
 # The auditor command in the local and install modes: cinc-auditor, inspec, or a path.
 security_audit_binary: cinc-auditor

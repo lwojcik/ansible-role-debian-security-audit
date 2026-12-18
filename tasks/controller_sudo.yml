@@ -1,0 +1,21 @@
+---
+# Makes sure sudo on the controller can be used: asks for the password once, when sudo needs one.
+- name: Check whether sudo on this machine needs a password
+  ansible.builtin.command:
+    argv: [sudo, -n, "true"]
+  register: security_audit_controller_sudo_check
+  changed_when: false
+  failed_when: false
+  when:
+    - security_audit_controller_sudo_password | length == 0
+    - security_audit_controller_sudo_prompt.user_input is not defined
+
+- name: Ask for the admin password of this machine
+  ansible.builtin.pause:
+    prompt: Installing Cinc Auditor or its curve25519 support on this machine. Your password here, for sudo
+    echo: false
+  register: security_audit_controller_sudo_prompt
+  when:
+    - security_audit_controller_sudo_password | length == 0
+    - security_audit_controller_sudo_prompt.user_input is not defined
+    - security_audit_controller_sudo_check.rc | default(0) != 0

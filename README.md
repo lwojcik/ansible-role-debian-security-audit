@@ -29,9 +29,9 @@ Cinc Auditor on the machine that runs the playbook. `security_audit_auditor` say
 
 | Mode | What it does | Needs |
 |---|---|---|
-| `docker` (default) | Runs the auditor from its Docker image, `cincproject/auditor`. Nothing is installed | Docker running |
+| `docker` (default) | Runs the auditor in Docker, from an image the role builds on the first run. Nothing is installed | Docker running |
 | `local` | Uses the auditor already installed, `security_audit_binary` | Cinc Auditor installed |
-| `install` | Like `local`, but first installs the auditor with Cinc's install script when it is missing | sudo on that machine; the role asks for the password |
+| `install` | Like `local`, but first installs the auditor with Cinc's install script when it is missing, and adds curve25519 support | sudo and a C compiler on that machine; the role asks for the password |
 
 `docker` and `install` use the version in `security_audit_cinc_version`. To install it yourself for `local`:
 
@@ -40,6 +40,8 @@ curl -L https://omnitruck.cinc.sh/install.sh | sudo bash -s -- -P cinc-auditor
 ```
 
 The auditor downloads the profiles when it runs, so that machine also needs internet access. `inspec` also works in `local` mode: set `security_audit_binary: inspec` and add the licence flag to `security_audit_extra_args`.
+
+Cinc Auditor's SSH library can use curve25519 key exchange only with the optional `x25519` Ruby gem, which Cinc does not ship. Without it, servers that allow only modern key exchanges (curve25519, sntrup761, ML-KEM), as hardened servers often do, cannot be reached: the run stops with `could not settle on kex algorithm`. So `docker` mode builds its own image from the official one with that gem (`files/docker/Dockerfile`, a minute or two on the first run), and `install` mode adds the gem to the installed auditor. In `local` mode the role warns when the gem is missing; add it with `sudo /opt/cinc-auditor/embedded/bin/gem install x25519`, which needs a C compiler.
 
 In `docker` mode the container sees only the report directory, the role's working directory and the SSH key, each at the same path as on the host. It runs as your user. Without a key file, it uses your SSH agent (on macOS through Docker Desktop's agent socket).
 
@@ -83,7 +85,11 @@ Full reports go to `reports/<host>-<time>.html` and `.json` next to the playbook
 | `security_audit_extra_profiles` | `[]` | More profiles: URLs, paths, or anything `cinc-auditor exec` accepts |
 | `security_audit_auditor` | `docker` | How to run the auditor: `docker`, `local` or `install` (see Requirements) |
 | `security_audit_cinc_version` | `7.3.4` | Cinc Auditor version for `docker` and `install` |
-| `security_audit_docker_image` | `cincproject/auditor:<version>` | Image for `docker` |
+| `security_audit_docker_build` | `true` | Build the `docker` mode image with curve25519 support. When `false`, `security_audit_docker_image` is downloaded as it is |
+| `security_audit_docker_base_image` | `cincproject/auditor:<version>` | Image the build starts from |
+| `security_audit_docker_image` | `cinc-auditor-x25519:<version>` | Image for `docker` mode. To rebuild it, remove it with `docker image rm` |
+| `security_audit_embedded_ruby` | `/opt/cinc-auditor/embedded/bin/ruby` | Ruby of the installed auditor, for `local` and `install` |
+| `security_audit_x25519_version` | `1.0.11` | x25519 gem version that `install` adds |
 | `security_audit_binary` | `cinc-auditor` | Auditor command or path for `local` and `install` |
 | `security_audit_controller_sudo_password` | empty | sudo password on the machine that runs the playbook, for `install`. When empty and sudo needs one, the role asks |
 | `security_audit_extra_args` | `[]` | Extra arguments for `exec`, such as `--input-file inputs.yml` |

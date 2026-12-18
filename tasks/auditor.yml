@@ -24,11 +24,34 @@
           installed) or install (the role installs it, which needs this machine's admin password).
       when: security_audit_docker_check.rc != 0
 
+    - name: Check whether the auditor image is here
+      ansible.builtin.command:
+        argv: [docker, image, inspect, --format, ok, "{{ security_audit_docker_image }}"]
+      register: security_audit_docker_image_check
+      changed_when: false
+      failed_when: false
+
+    # The official image cannot reach servers that allow only modern key exchanges, so by
+    # default the role builds one with curve25519 support (files/docker/Dockerfile).
+    - name: Build the auditor image
+      ansible.builtin.command:
+        argv:
+          - docker
+          - build
+          - --quiet
+          - --build-arg
+          - CINC_IMAGE={{ security_audit_docker_base_image }}
+          - --tag
+          - "{{ security_audit_docker_image }}"
+          - "{{ role_path }}/files/docker"
+      changed_when: false  # on the controller only
+      when: security_audit_docker_build | bool and security_audit_docker_image_check.rc != 0
+
     - name: Download the auditor image
       ansible.builtin.command:
         argv: [docker, pull, --quiet, "{{ security_audit_docker_image }}"]
-      register: security_audit_docker_pull
       changed_when: false  # on the controller only
+      when: not security_audit_docker_build | bool
 
 - name: Use an auditor installed on this machine
   when: security_audit_auditor in ['local', 'install']
@@ -52,3 +75,28 @@
     - name: Install the auditor
       ansible.builtin.include_tasks: install.yml
       when: security_audit_binary_check.rc != 0 and security_audit_auditor == 'install'
+
+    - name: Check whether the auditor supports curve25519 key exchange
+      ansible.builtin.command:
+        argv:
+          - "{{ security_audit_embedded_ruby }}"
+          - -e
+          - >-
+            require 'net/ssh'; require 'net/ssh/transport/algorithms';
+            exit(Net::SSH::Transport::Kex::Curve25519Sha256Loader::LOADED ? 0 : 3)
+      register: security_audit_curve25519_check
+      changed_when: false
+      failed_when: false
+
+    - name: Add curve25519 key exchange to the auditor
+      ansible.builtin.include_tasks: x25519.yml
+      when: security_audit_curve25519_check.rc == 3 and security_audit_auditor == 'install'
+
+    - name: Warn that servers with modern key exchanges cannot be reached
+      ansible.builtin.debug:
+        msg: >-
+          Warning: this Cinc Auditor cannot use curve25519 key exchange, so it cannot reach servers
+          that allow only modern key exchanges (curve25519, sntrup761, ML-KEM). To add it, run:
+          sudo {{ security_audit_embedded_ruby | dirname }}/gem install x25519 (needs a C compiler),
+          or set security_audit_auditor to docker or install.
+      when: security_audit_curve25519_check.rc == 3 and security_audit_auditor == 'local'

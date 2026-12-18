@@ -1,0 +1,31 @@
+---
+# Adds the x25519 gem to an installed Cinc Auditor, for curve25519 key exchange. It is compiled,
+# so this machine needs a C compiler (Xcode Command Line Tools on macOS, build-essential on Debian).
+- name: Get sudo ready on this machine
+  ansible.builtin.include_tasks: controller_sudo.yml
+
+- name: Install the x25519 gem
+  ansible.builtin.command:
+    argv:
+      - "{{ security_audit_embedded_ruby | dirname }}/gem"
+      - install
+      - --no-document
+      - x25519
+      - -v
+      - "{{ security_audit_x25519_version }}"
+  become: true
+  vars:
+    ansible_become_password: >-
+      {{ security_audit_controller_sudo_password
+      or security_audit_controller_sudo_prompt.user_input | default('') }}
+  register: security_audit_x25519_install
+  changed_when: true
+  failed_when: false
+
+- name: Explain why the x25519 gem could not be installed
+  ansible.builtin.fail:
+    msg: >-
+      Could not add curve25519 support to Cinc Auditor: {{ security_audit_x25519_install.stderr_lines[-3:] }}.
+      It is compiled, so this machine needs a C compiler (on macOS: xcode-select --install; on Debian:
+      sudo apt install build-essential). Or set security_audit_auditor to docker.
+  when: security_audit_x25519_install.rc != 0
