@@ -1,6 +1,6 @@
 # The server the tests audit: Debian 13 with sshd, an admin user whose sudo needs a password,
 # and only the modern key exchanges that hardened servers often allow, as on a real server.
-FROM debian:trixie
+FROM debian:trixie-slim
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends openssh-server sudo \
     && rm -rf /var/lib/apt/lists/* \
