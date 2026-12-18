@@ -1,15 +1,35 @@
-{#- Failed controls with at least the minimum impact, as a JSON list. -#}
+{#- Failed controls with at least the minimum impact, as a JSON list, most severe first. Each
+    failure keeps the check's description and, when InSpec reports them, the expected and found
+    values. -#}
+{%- set groups = {'sshd': 'SSH server', 'ssh': 'SSH client', 'sysctl': 'Kernel and network settings',
+                  'package': 'Packages and services', 'os': 'Files, accounts and mounts'} -%}
 {%- set findings = [] -%}
 {%- for profile in security_audit_result.profiles -%}
 {%-   for control in profile.controls -%}
 {%-     set failed = control.results | selectattr('status', 'equalto', 'failed') | list -%}
 {%-     if failed and (control.impact | float) >= (security_audit_min_impact | float) -%}
+{%-       set failures = [] -%}
+{%-       for result in failed -%}
+{%-         set values = (result.message | default('', true))
+                         | regex_search('expected: (.*)\n\s*got: (.*)', '\\1', '\\2') -%}
+{%-         set _ = failures.append({
+              'check': result.code_desc,
+              'subject': result.code_desc.split(' is expected')[0]
+                         | regex_replace(' value$', '') | regex_replace('^Kernel Parameter ', ''),
+              'expected': values[0] | trim | regex_replace('^"(.*)"$', '\\1')
+                          | regex_replace('^\\(\\?-mix:(.*)\\)$', '\\1') | default('(empty)', true)
+                          if values else none,
+              'found': values[1] | trim | regex_replace('^"(.*)"$', '\\1') | default('(empty)', true)
+                       if values else none,
+            }) -%}
+{%-       endfor -%}
 {%-       set _ = findings.append({
             'id': control.id,
-            'title': control.title | default(control.id, true),
+            'title': (control.title | default(control.id, true)) | regex_replace('^(Server|Client): ', ''),
+            'group': groups[control.id.split('-')[0]] | default(profile.title | default(profile.name, true)),
+            'description': control.desc | default('', true),
             'impact': control.impact | float,
-            'profile': profile.name,
-            'failures': failed | map(attribute='code_desc') | list,
+            'failures': failures,
           }) -%}
 {%-     endif -%}
 {%-   endfor -%}

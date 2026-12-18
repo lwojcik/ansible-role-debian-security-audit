@@ -1,0 +1,22 @@
+{#- The console summary: one line per finding, grouped by area, as a JSON list of lines. -#}
+{%- macro short(value) -%}{{ value if value | length <= 50 else value[:47] ~ '...' }}{%- endmacro -%}
+{%- set lines = [security_audit_findings | length ~ ' finding(s) on ' ~ inventory_hostname
+                 ~ '. Full report: ' ~ security_audit_report ~ '.md'] -%}
+{%- for group in security_audit_findings | groupby('group') -%}
+{%-   set _ = lines.append('') -%}
+{%-   set _ = lines.append(group.grouper ~ ' (' ~ group.list | length ~ ')') -%}
+{%-   for f in group.list -%}
+{%-     if f.failures | length == 1 and f.failures[0].expected is not none -%}
+{%-       set _ = lines.append('  ' ~ f.id ~ '  ' ~ f.title ~ ': expected ' ~ short(f.failures[0].expected)
+                               ~ ', found ' ~ short(f.failures[0].found)) -%}
+{%-     else -%}
+{%-       set _ = lines.append('  ' ~ f.id ~ '  ' ~ f.title) -%}
+{%-       for failure in f.failures -%}
+{%-         set _ = lines.append('      ' ~ (failure.subject ~ ': expected ' ~ short(failure.expected)
+                                 ~ ', found ' ~ short(failure.found) if failure.expected is not none
+                                 else failure.check)) -%}
+{%-       endfor -%}
+{%-     endif -%}
+{%-   endfor -%}
+{%- endfor -%}
+{{ lines | to_json }}

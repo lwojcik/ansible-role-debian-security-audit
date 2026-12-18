@@ -8,6 +8,8 @@ The checks come from the DevSec InSpec profiles pinned in `defaults/main.yml`. F
 
 The one exception is `files/ssh-effective/libraries/sshd_effective_config.rb`. It replaces InSpec's `sshd_config` resource with the output of `sshd -T`, so that ssh-baseline sees drop-ins and defaults. It also maps the two values that `sshd -T` prints differently (`LoginGraceTime` in seconds, and `ChallengeResponseAuthentication` under its new name). The adapter profile around it is rendered from `templates/ssh-effective/` into a temporary directory on the controller.
 
+`templates/findings.j2` turns the JSON report into findings; `templates/summary.j2` (console) and `templates/report.md.j2` (Markdown report) present them.
+
 Variable names are the public interface. Treat renaming or removing one as a breaking change.
 
 ## Checks

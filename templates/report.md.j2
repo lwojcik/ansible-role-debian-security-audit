@@ -1,0 +1,46 @@
+# Security audit of {{ inventory_hostname }}
+
+{{ security_audit_result_time }} · {{ security_audit_findings | length }} finding(s) · Read-only audit with the DevSec linux-baseline and ssh-baseline
+
+{% if security_audit_findings | length == 0 %}
+No findings: every check passed or was waived.
+{% else %}
+| Area | Findings |
+|---|---|
+{% for group in security_audit_findings | groupby('group') %}
+| [{{ group.grouper }}](#{{ group.grouper | lower | regex_replace('[^a-z0-9 -]', '') | replace(' ', '-') }}) | {{ group.list | length }} |
+{% endfor %}
+{% for group in security_audit_findings | groupby('group') %}
+
+## {{ group.grouper }}
+{% for f in group.list %}
+
+### {{ f.id }}: {{ f.title }}
+
+{% if f.description %}
+{{ f.description | trim }}
+
+{% endif %}
+{% for failure in f.failures %}
+{% if failure.expected is not none %}
+- {{ failure.subject }}: expected `{{ failure.expected }}`, found `{{ failure.found }}`
+{% else %}
+- {{ failure.check }}
+{% endif %}
+{% endfor %}
+{% endfor %}
+{% endfor %}
+
+## Accepting a finding
+
+When a finding is deliberate, waive it with the reason, and it is no longer reported:
+
+```yaml
+security_audit_waivers:
+  {{ security_audit_findings[0].id }}:
+    justification: Why this is acceptable here
+    expiration_date: {{ '%Y' | strftime | int + 1 }}-12-31  # optional
+```
+
+Some checks take settings instead, such as the allowed SSH algorithms. See `security_audit_inputs` in the role's README.
+{% endif %}

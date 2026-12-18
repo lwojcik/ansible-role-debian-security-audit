@@ -71,14 +71,19 @@ ansible-playbook -i ~/workspace/vps-config/inventory/hosts.yml playbooks/audit.y
 
 Add `--ask-vault-pass` or `--vault-password-file` when the inventory has vaulted variables.
 
-When there are findings, the play fails with a list of them, most severe first:
+The run lists the findings grouped by area, with what DevSec expects and what the server has:
 
 ```text
-[1.0] sysctl-01: IPv4 Forwarding
-    Kernel Parameter net.ipv4.ip_forward value is expected to eq 0
+SSH server (2)
+  sshd-19  Specify Limit for maximum authentication retries: expected 2, found 3
+  sshd-21  Specify maximum startups: expected 10:30:60, found 10:30:100
 ```
 
-Full reports go to `reports/<host>-<time>.html` and `.json` next to the playbook.
+Then the play fails with one line giving the number of findings; set `security_audit_fail_on_findings: false` to finish without failing. The reports go to `reports/<host>-<time>` next to the playbook:
+
+- `.md`: the same groups, with each check's explanation. The easiest to read
+- `.html`: every check, passed or not, from Cinc Auditor
+- `.json`: the raw results
 
 ## Variables
 
