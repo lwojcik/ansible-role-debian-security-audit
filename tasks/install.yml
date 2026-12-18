@@ -19,19 +19,20 @@
 
 - name: Install Cinc Auditor
   ansible.builtin.command:
-    argv:
-      - bash
-      - "{{ security_audit_install_dir.path }}/install.sh"
-      - -P
-      - cinc-auditor
-      - -v
-      - "{{ security_audit_cinc_version }}"
-  become: true
-  vars:
-    ansible_become_password: >-
-      {{ security_audit_controller_sudo_password
-      or security_audit_controller_sudo_prompt.user_input | default('') }}
+    argv: >-
+      {{ (['sudo', '-S', '-p', ''] if security_audit_controller_sudo_secret else ['sudo', '-n'])
+      + ['bash', security_audit_install_dir.path ~ '/install.sh', '-P', 'cinc-auditor',
+         '-v', security_audit_cinc_version] }}
+    stdin: "{{ security_audit_controller_sudo_secret if security_audit_controller_sudo_secret else omit }}"
+  no_log: true  # the module arguments hold the password
+  register: security_audit_install_run
   changed_when: true
+  failed_when: false
+
+- name: Explain why Cinc Auditor could not be installed
+  ansible.builtin.fail:
+    msg: "Could not install Cinc Auditor: {{ security_audit_install_run.stderr_lines[-5:] }}"
+  when: security_audit_install_run.rc != 0
 
 - name: Remove the install script
   ansible.builtin.file:

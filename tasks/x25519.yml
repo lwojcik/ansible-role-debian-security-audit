@@ -6,18 +6,12 @@
 
 - name: Install the x25519 gem
   ansible.builtin.command:
-    argv:
-      - "{{ security_audit_embedded_ruby | dirname }}/gem"
-      - install
-      - --no-document
-      - x25519
-      - -v
-      - "{{ security_audit_x25519_version }}"
-  become: true
-  vars:
-    ansible_become_password: >-
-      {{ security_audit_controller_sudo_password
-      or security_audit_controller_sudo_prompt.user_input | default('') }}
+    argv: >-
+      {{ (['sudo', '-S', '-p', ''] if security_audit_controller_sudo_secret else ['sudo', '-n'])
+      + [security_audit_embedded_ruby | dirname ~ '/gem', 'install', '--no-document', 'x25519',
+         '-v', security_audit_x25519_version] }}
+    stdin: "{{ security_audit_controller_sudo_secret if security_audit_controller_sudo_secret else omit }}"
+  no_log: true  # the module arguments hold the password
   register: security_audit_x25519_install
   changed_when: true
   failed_when: false
