@@ -85,8 +85,8 @@
           + ['--target', security_audit_target]
           + (['--key-files', security_audit_key | expanduser] if security_audit_key else [])
           + (['--sudo'] if security_audit_sudo | bool else [])
-          + (['--sudo-password', ansible_become_password]
-             if security_audit_sudo | bool and ansible_become_password is defined else [])
+          + (['--sudo-password', security_audit_sudo_password]
+             if security_audit_sudo | bool and security_audit_sudo_password | length > 0 else [])
           + ['--waiver-file', security_audit_tmp.path ~ '/waivers.yml',
              '--no-color', '--reporter', 'cli',
              'json:' ~ security_audit_report ~ '.json',
@@ -101,7 +101,7 @@
       changed_when: false
       # 0: all passed, 100: some failed, 101: some skipped. Anything else is an error.
       failed_when: security_audit_run.rc not in [0, 100, 101]
-      no_log: "{{ ansible_become_password is defined }}"
+      no_log: "{{ security_audit_sudo_password | length > 0 }}"
 
   always:
     - name: Remove the working directory

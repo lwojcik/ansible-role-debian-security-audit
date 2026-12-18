@@ -19,8 +19,11 @@ security_audit_binary: cinc-auditor
 security_audit_extra_args: []
 
 # Run the checks with sudo on the server. Without it, root-only files cannot be read and their
-# checks fail. The sudo password is ansible_become_password when set.
+# checks fail.
 security_audit_sudo: true
+
+# The sudo password, when sudo needs one. A password given with -K is not visible to roles.
+security_audit_sudo_password: "{{ ansible_become_password | default('') }}"
 
 # Accepted findings, by control id. Waived controls are not run and are not reported.
 #   sysctl-33:

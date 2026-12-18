@@ -27,8 +27,11 @@ Each control and its rationale are in the profile repositories. The HTML report 
 
 Cinc Auditor installed on the machine that runs the playbook:
 
-- macOS: the `.dmg` from <https://downloads.cinc.sh/files/stable/cinc-auditor/>
-- Debian/Ubuntu: `curl -L https://omnitruck.cinc.sh/install.sh | sudo bash -s -- -P cinc-auditor`
+```sh
+curl -L https://omnitruck.cinc.sh/install.sh | sudo bash -s -- -P cinc-auditor
+```
+
+This works on macOS and Linux. On macOS, the `.dmg` from <https://downloads.cinc.sh/files/stable/cinc-auditor/> works too.
 
 The auditor downloads the profiles when it runs, so that machine also needs internet access. `inspec` also works: set `security_audit_binary: inspec` and add the licence flag to `security_audit_extra_args`.
 
@@ -44,14 +47,14 @@ The SSH login has to work without a prompt (a key, or the SSH agent), and the us
     - role: lwojcik.debian_security_audit
 ```
 
-`playbooks/audit.yml` is that playbook. The connection comes from the usual inventory variables: `ansible_host`, `ansible_user`, `ansible_port`, and `ansible_ssh_private_key_file` or `ansible_private_key_file`. The sudo password comes from `ansible_become_password` when it is set. So an inventory you already use works unchanged:
+`playbooks/audit.yml` is that playbook. The connection comes from the usual inventory variables: `ansible_host`, `ansible_user`, `ansible_port`, and `ansible_ssh_private_key_file` or `ansible_private_key_file`. The sudo password comes from `ansible_become_password` when it is set. Ansible does not show a password given with `-K` to roles, so `playbooks/audit.yml` asks for it; press Enter when sudo needs none. An inventory you already use works unchanged:
 
 ```sh
 ansible-galaxy role install git+file:///path/to/ansible-role-debian-security-audit,main,lwojcik.debian_security_audit
 ansible-playbook -i ~/workspace/vps-config/inventory/hosts.yml playbooks/audit.yml
 ```
 
-Add `--ask-vault-pass` or `--vault-password-file` when the inventory has vaulted variables, and `-K` when sudo needs a password that the inventory does not hold.
+Add `--ask-vault-pass` or `--vault-password-file` when the inventory has vaulted variables.
 
 When there are findings, the play fails with a list of them, most severe first:
 
@@ -73,6 +76,7 @@ Full reports go to `reports/<host>-<time>.html` and `.json` next to the playbook
 | `security_audit_binary` | `cinc-auditor` | Auditor command or path |
 | `security_audit_extra_args` | `[]` | Extra arguments for `exec`, such as `--input-file inputs.yml` |
 | `security_audit_sudo` | `true` | Run the checks with sudo. Without it, root-only files cannot be read and their checks fail |
+| `security_audit_sudo_password` | `ansible_become_password`, or empty | Sudo password, when sudo needs one |
 | `security_audit_waivers` | `{}` | Accepted findings, see below |
 | `security_audit_report_dir` | `{{ playbook_dir }}/reports` | Where the reports go |
 | `security_audit_fail_on_findings` | `true` | Fail the play on findings. When `false`, they are shown as a warning |

@@ -1,7 +1,16 @@
 ---
 # Read-only security audit. Example: ansible-playbook -i <inventory> playbooks/audit.yml
+# Ansible does not show a password given with -K to roles, so this playbook asks for it.
+# Press Enter when sudo needs none, or when the inventory sets ansible_become_password.
 - name: Audit server security
   hosts: all
   gather_facts: false
+  vars_prompt:
+    - name: audit_sudo_password
+      prompt: Sudo password on the servers (Enter if none is needed)
+      private: true
+      default: ""
   roles:
     - role: lwojcik.debian_security_audit
+      vars:
+        security_audit_sudo_password: "{{ audit_sudo_password or ansible_become_password | default('') }}"
