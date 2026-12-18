@@ -56,11 +56,8 @@
         mode: "0600"
       changed_when: false  # on the controller only
 
-    - name: Work out the target, the auditor command and the report names
+    - name: Work out the key, the working directory and the report names
       ansible.builtin.set_fact:
-        security_audit_target: >-
-          ssh://{{ ansible_user | default(lookup('ansible.builtin.env', 'USER')) }}@{{
-          ansible_host | default(inventory_hostname) }}:{{ ansible_port | default(22) }}
         security_audit_key: "{{ ansible_ssh_private_key_file | default(ansible_private_key_file) | default('') }}"
         security_audit_report: >-
           {{ security_audit_report_dir | expanduser | realpath }}/{{ inventory_hostname
@@ -97,16 +94,31 @@
           else lookup('ansible.builtin.env', 'SSH_AUTH_SOCK') }}
       when: security_audit_auditor == 'docker'
 
+    # The connection, sudo password included, goes in a file only the current user can read,
+    # so that it appears neither on the command line nor in Ansible's output.
+    - name: Write the connection settings
+      ansible.builtin.copy:
+        content: "{{ {'version': '1.1', 'credentials': {'ssh': {'audit': security_audit_credentials}}} | to_nice_json }}"
+        dest: "{{ security_audit_workdir }}/config.json"
+        mode: "0600"
+      vars:
+        security_audit_credentials: >-
+          {{ {'host': ansible_host | default(inventory_hostname),
+              'port': ansible_port | default(22) | int,
+              'user': ansible_user | default(lookup('ansible.builtin.env', 'USER')),
+              'sudo': security_audit_sudo | bool}
+          | combine({'key_files': [security_audit_key | expanduser | realpath]} if security_audit_key else {})
+          | combine({'sudo_password': security_audit_sudo_password}
+                    if security_audit_sudo | bool and security_audit_sudo_password | length > 0 else {}) }}
+      changed_when: false  # on the controller only
+      no_log: true
+
     - name: Run the audit
       ansible.builtin.command:
         argv: >-
           {{ security_audit_command + ['exec', security_audit_linux_baseline, security_audit_workdir ~ '/ssh-effective']
           + security_audit_extra_profiles
-          + ['--target', security_audit_target]
-          + (['--key-files', security_audit_key | expanduser | realpath] if security_audit_key else [])
-          + (['--sudo'] if security_audit_sudo | bool else [])
-          + (['--sudo-password', security_audit_sudo_password]
-             if security_audit_sudo | bool and security_audit_sudo_password | length > 0 else [])
+          + ['--config', security_audit_workdir ~ '/config.json', '--target', 'ssh://audit']
           + ['--waiver-file', security_audit_workdir ~ '/waivers.yml',
              '--no-color', '--reporter', 'cli',
              'json:' ~ security_audit_report ~ '.json',
@@ -119,9 +131,16 @@
         LC_ALL: C.UTF-8
       register: security_audit_run
       changed_when: false
-      # 0: all passed, 100: some failed, 101: some skipped. Anything else is an error.
-      failed_when: security_audit_run.rc not in [0, 100, 101]
-      no_log: "{{ security_audit_sudo_password | length > 0 }}"
+      failed_when: false
+
+    # 0: all passed, 100: some failed, 101: some skipped. Anything else is an error.
+    - name: Explain why the audit could not run
+      ansible.builtin.fail:
+        msg: >-
+          {{ security_audit_auditor }} auditor stopped with code {{ security_audit_run.rc }}:
+          {{ (security_audit_run.stderr_lines + security_audit_run.stdout_lines[-5:])
+             | reject('match', '^\\s*$') | list }}
+      when: security_audit_run.rc not in [0, 100, 101]
 
   always:
     - name: Remove the working directory
