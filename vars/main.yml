@@ -1,0 +1,8 @@
+---
+# Area each check belongs to in the summary and the report, by the prefix of its id.
+security_audit_groups:
+  sshd: SSH server
+  ssh: SSH client
+  sysctl: Kernel and network settings
+  package: Packages and services
+  os: Files, accounts and mounts

@@ -1,0 +1,16 @@
+{#- Checks skipped because of a waiver, once each, as a JSON list. -#}
+{%- set waived = {} -%}
+{%- for profile in security_audit_result.profiles -%}
+{%-   for control in profile.controls -%}
+{%-     if (control.waiver_data | default({}, true)).skipped_due_to_waiver | default(false) -%}
+{%-       set _ = waived.update({control.id: {
+            'id': control.id,
+            'title': (control.title | default(control.id, true)) | regex_replace('^(Server|Client): ', ''),
+            'group': security_audit_groups[control.id.split('-')[0]] | default(profile.title | default(profile.name, true)),
+            'justification': control.waiver_data.justification | default('', true),
+            'expiration_date': control.waiver_data.expiration_date | default('', true),
+          }}) -%}
+{%-     endif -%}
+{%-   endfor -%}
+{%- endfor -%}
+{{ waived.values() | sort(attribute='id') | list | to_json }}

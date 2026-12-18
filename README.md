@@ -124,7 +124,7 @@ security_audit_waivers:
     expiration_date: 2027-03-31
 ```
 
-A waived control does not run and is not reported. After its `expiration_date`, it runs again.
+A waived control does not run and is not reported as a finding. The summary counts the waived checks and lists their ids, and the Markdown report lists them with their reasons and end dates, so they are not forgotten. After its `expiration_date`, a control runs again.
 
 Waivers work for the SSH controls too.
 

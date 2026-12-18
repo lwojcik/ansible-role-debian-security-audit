@@ -1,8 +1,6 @@
 {#- Failed controls with at least the minimum impact, as a JSON list, most severe first. Each
     failure keeps the check's description and, when InSpec reports them, the expected and found
     values. -#}
-{%- set groups = {'sshd': 'SSH server', 'ssh': 'SSH client', 'sysctl': 'Kernel and network settings',
-                  'package': 'Packages and services', 'os': 'Files, accounts and mounts'} -%}
 {%- set findings = [] -%}
 {%- for profile in security_audit_result.profiles -%}
 {%-   for control in profile.controls -%}
@@ -26,7 +24,7 @@
 {%-       set _ = findings.append({
             'id': control.id,
             'title': (control.title | default(control.id, true)) | regex_replace('^(Server|Client): ', ''),
-            'group': groups[control.id.split('-')[0]] | default(profile.title | default(profile.name, true)),
+            'group': security_audit_groups[control.id.split('-')[0]] | default(profile.title | default(profile.name, true)),
             'description': control.desc | default('', true),
             'impact': control.impact | float,
             'failures': failures,

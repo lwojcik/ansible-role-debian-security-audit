@@ -1,6 +1,7 @@
 {#- The console summary: one line per finding, grouped by area, as a JSON list of lines. -#}
 {%- macro short(value) -%}{{ value if value | length <= 50 else value[:47] ~ '...' }}{%- endmacro -%}
 {%- set lines = [security_audit_findings | length ~ ' finding(s) on ' ~ inventory_hostname
+                 ~ (', ' ~ security_audit_waived | length ~ ' waived' if security_audit_waived else '')
                  ~ '. Full report: ' ~ security_audit_report ~ '.md'] -%}
 {%- for group in security_audit_findings | groupby('group') -%}
 {%-   set _ = lines.append('') -%}
@@ -19,4 +20,10 @@
 {%-     endif -%}
 {%-   endfor -%}
 {%- endfor -%}
+{%- if security_audit_waived -%}
+{%-   set _ = lines.append('') -%}
+{%-   set _ = lines.append('Waived (' ~ security_audit_waived | length ~ '): '
+                           ~ security_audit_waived | map(attribute='id') | join(', ')
+                           ~ '. Reasons are in the report.') -%}
+{%- endif -%}
 {{ lines | to_json }}

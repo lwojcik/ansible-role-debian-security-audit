@@ -1,15 +1,30 @@
 # Security audit of {{ inventory_hostname }}
 
-{{ security_audit_result_time }} · {{ security_audit_findings | length }} finding(s) · Read-only audit with the DevSec linux-baseline and ssh-baseline
+{{ security_audit_result_time }} · {{ security_audit_findings | length }} finding(s){% if security_audit_waived %} · {{ security_audit_waived | length }} waived{% endif %} · Read-only audit with the DevSec linux-baseline and ssh-baseline
 
 {% if security_audit_findings | length == 0 %}
 No findings: every check passed or was waived.
+{% if security_audit_waived %}
+
+## Waived
+
+These checks did not run, because `security_audit_waivers` accepts them:
+
+| Check | Area | Reason | Until |
+|---|---|---|---|
+{% for w in security_audit_waived %}
+| {{ w.id }}{{ ': ' ~ w.title if w.title != w.id else '' }} | {{ w.group }} | {{ w.justification | replace('|', '\\|') }} | {{ w.expiration_date or 'no end date' }} |
+{% endfor %}
+{% endif %}
 {% else %}
 | Area | Findings |
 |---|---|
 {% for group in security_audit_findings | groupby('group') %}
 | [{{ group.grouper }}](#{{ group.grouper | lower | regex_replace('[^a-z0-9 -]', '') | replace(' ', '-') }}) | {{ group.list | length }} |
 {% endfor %}
+{% if security_audit_waived %}
+| [Waived](#waived) | {{ security_audit_waived | length }} |
+{% endif %}
 {% for group in security_audit_findings | groupby('group') %}
 
 ## {{ group.grouper }}
@@ -30,6 +45,18 @@ No findings: every check passed or was waived.
 {% endfor %}
 {% endfor %}
 {% endfor %}
+{% if security_audit_waived %}
+
+## Waived
+
+These checks did not run, because `security_audit_waivers` accepts them:
+
+| Check | Area | Reason | Until |
+|---|---|---|---|
+{% for w in security_audit_waived %}
+| {{ w.id }}{{ ': ' ~ w.title if w.title != w.id else '' }} | {{ w.group }} | {{ w.justification | replace('|', '\\|') }} | {{ w.expiration_date or 'no end date' }} |
+{% endfor %}
+{% endif %}
 
 ## Accepting a finding
 

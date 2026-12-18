@@ -227,9 +227,10 @@
       changed_when: false  # on the controller only
       when: security_audit_tmp.path is defined
 
-- name: Read the findings
+- name: Read the findings and the waived checks
   ansible.builtin.set_fact:
     security_audit_findings: "{{ lookup('ansible.builtin.template', 'findings.j2') | from_json }}"
+    security_audit_waived: "{{ lookup('ansible.builtin.template', 'waived.j2') | from_json }}"
   vars:
     security_audit_result: "{{ lookup('ansible.builtin.file', security_audit_report ~ '.json') | from_json }}"
 
