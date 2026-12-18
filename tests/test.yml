@@ -1,0 +1,104 @@
+---
+# Run by tests/run.sh, which starts the target container and passes test_report_dir and test_target.
+- name: Audit the test container
+  hosts: target
+  gather_facts: false
+  vars:
+    security_audit_sudo_password: audit
+    security_audit_report_dir: "{{ test_report_dir }}"
+    test_ids: "{{ security_audit_findings | map(attribute='id') | list }}"
+    security_audit_waivers:
+      sshd-21:
+        justification: Tested waiver
+      sshd-19:
+        justification: Expired waiver, so the check runs again
+        expiration_date: "2020-01-01"
+  tasks:
+    - name: Run the audit, which fails on the findings
+      block:
+        - name: Run the role
+          ansible.builtin.include_role:
+            name: lwojcik.debian_security_audit
+      rescue:
+        - name: Note that the play failed
+          ansible.builtin.set_fact:
+            test_failed: "{{ ansible_failed_result.msg }}"
+
+    - name: Assert that the findings failed the play
+      ansible.builtin.assert:
+        that:
+          - test_failed is defined
+          - test_failed is search(security_audit_findings | length ~ ' finding\\(s\\) on target')
+        quiet: true
+
+    - name: Assert that the checks found something
+      ansible.builtin.assert:
+        that: security_audit_findings | length > 0
+        quiet: true
+
+    # Debian's sshd_config doesn't set PasswordAuthentication; the container's drop-in does.
+    - name: Assert that the SSH checks read the settings sshd uses, drop-ins included
+      ansible.builtin.assert:
+        that: "'sshd-27' not in test_ids"
+        fail_msg: sshd-27 failed, so ssh-baseline didn't see PasswordAuthentication no from the drop-in.
+        quiet: true
+
+    - name: Assert that the SSH port check uses ansible_port
+      ansible.builtin.assert:
+        that: "'sshd-07' not in test_ids"
+        quiet: true
+
+    - name: Assert that a waiver skips its check and is listed
+      ansible.builtin.assert:
+        that:
+          - "'sshd-21' not in test_ids"
+          - security_audit_waived | map(attribute='id') | list == ['sshd-21']
+          - (security_audit_waived | first).justification == 'Tested waiver'
+        quiet: true
+
+    - name: Assert that an expired waiver doesn't skip its check
+      ansible.builtin.assert:
+        that: "'sshd-19' in test_ids"
+        quiet: true
+
+    - name: Assert that the three reports were written
+      ansible.builtin.assert:
+        that:
+          - (security_audit_report ~ '.json') is file
+          - (security_audit_report ~ '.html') is file
+          - (security_audit_report ~ '.md') is file
+          - lookup('ansible.builtin.file', security_audit_report ~ '.md') is search('## Waived')
+        quiet: true
+
+    - name: List files changed on the target during the audit
+      ansible.builtin.command:
+        argv:
+          - docker
+          - exec
+          - "{{ test_target }}"
+          - find
+          - /
+          - -xdev
+          - -newer
+          - /tmp/before-audit
+          - -not
+          - -type
+          - d
+      delegate_to: localhost
+      register: test_changed
+      changed_when: false
+
+    # A login updates the login records. sudo keeps its timestamp in /run and, the first time a
+    # user runs it, creates ~/.sudo_as_admin_successful. Nothing else may change.
+    - name: Assert that the audit wrote nothing on the target
+      ansible.builtin.assert:
+        that: test_written == []
+        fail_msg: "The audit wrote on the target: {{ test_written }}"
+        quiet: true
+      vars:
+        test_written: >-
+          {{ test_changed.stdout_lines
+             | reject('match', '/(proc|sys|dev|run)/')
+             | reject('in', ['/var/log/wtmp', '/var/log/btmp', '/var/log/lastlog', '/var/log/wtmpdb',
+                         '/home/admin/.sudo_as_admin_successful'])
+             | list }}

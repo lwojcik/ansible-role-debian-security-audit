@@ -16,11 +16,16 @@ Variable names are the public interface. Treat renaming or removing one as a bre
 
 ```sh
 pip install -r requirements-test.txt
-ansible-lint
 ```
 
-To test the role without a server, put a stub `cinc-auditor` first in `PATH` that writes a JSON report to the `json:` reporter path and exits 100. To test it for real, run it against a Debian 13 VM. A Debian container with sshd also works, through a wrapper that runs `docker run cincproject/auditor`, but linux-baseline skips about 40 controls (sysctl, kernel modules, mounts) when it detects a container.
+| Command | Checks | Needs |
+|---|---|---|
+| `ansible-lint` | Ansible and YAML | |
+| `shellcheck --shell=sh .githooks/commit-msg tests/*.sh` | Shell scripts | |
+| `tests/run.sh` | Audits a Debian 13 container (`tests/target/`) in docker mode, with a sudo password and only modern key exchanges. Checks that findings fail the play, that the SSH checks see drop-ins and the port, that waivers and expired waivers work, that the three reports are written, and that nothing was written on the container | Docker, `ssh-keygen` |
 
-## Conventions
+linux-baseline skips about 40 controls (sysctl, kernel modules, mounts) in a container, so `tests/run.sh` tests the role, not the profiles. `local` and `install` modes are not tested in CI; try them by hand.
 
-Conventional Commits (`git config core.hooksPath .githooks`). The repository is private for now and has no CI or release workflow.
+## Conventions and releases
+
+Conventional Commits (`git config core.hooksPath .githooks`), tests in AppVeyor, releases through the Release workflow, which uses [lwojcik/github-action-ansible-galaxy-release](https://github.com/lwojcik/github-action-ansible-galaxy-release) and has a dry run option. The version is the git tag; do not tag or edit `CHANGELOG.md` by hand. The workflow needs the secrets `GALAXY_API_KEY` and `RELEASE_TOKEN`.
